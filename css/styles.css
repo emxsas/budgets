@@ -186,3 +186,7 @@ input:focus, select:focus { outline: none; border-color: var(--mint) !important;
   .tour-hole { transition: none; }
   .tour-card.tour-in, .tour-centered .tour-card.tour-in { animation: none; }
 }
+
+/* Previous-month view: picked-charges sum sticks above the floating bottom bar */
+.hist-selbar { bottom: calc(96px + env(safe-area-inset-bottom)); }
+@media (min-width: 900px) { .hist-selbar { bottom: 16px; } }

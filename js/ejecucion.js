@@ -2,8 +2,7 @@
 // to the existing storage.js primitives (applied incomes + executed payments +
 // bulk execute); only the presentation is reworked to the new design.
 import {
-    getIngresos, getGastos, getGastosRecurrentes, getDeudas,
-    getIngresoCategories, getGastoCategories, getDeudaCategories, getTdcCategories, pagoDelMes, getState,
+    getIngresos, pagoDelMes, getState,
     getExecutedPayments, addExecutedPayments, removeExecutedPayment,
     getAppliedIncomes, addAppliedIncome, removeAppliedIncome
 } from './storage.js';
@@ -36,6 +35,12 @@ export function buildPayments(state) {
 
 const allPayments = () => buildPayments(getState());
 
+// Card-marked deuda categories of a given month's state.
+function tdcCardsOf(state) {
+    const deudas = (state.categories && state.categories.deudas) || [];
+    return (state.tdcCategories || []).filter(c => deudas.includes(c));
+}
+
 // Union of the configured categories and any still used by an entry (an item
 // may keep a category that was later deleted in Ajustes).
 function catsWithUsed(configured, used) {
@@ -60,10 +65,11 @@ const PROJ_GROUPS = [
 const PROJ_KIND_COLOR = { gasto: '#f43f5e', deuda: '#f97316', ingreso: '#34d399' };
 
 // Individual categories for the picker select. Value format: "<kind>:<category>".
-function projectionOptions() {
-    const gastoCats = catsWithUsed(getGastoCategories(), [...getGastos(), ...getGastosRecurrentes()].map(g => g.categoria));
-    const deudaCats = catsWithUsed(getDeudaCategories(), getDeudas().map(d => d.tipo));
-    const ingresoCats = catsWithUsed(getIngresoCategories(), getIngresos().map(i => i.categoria));
+function projectionOptions(state) {
+    const cats = state.categories || {};
+    const gastoCats = catsWithUsed(cats.gastos || [], [...state.gastos, ...state.gastosRecurrentes].map(g => g.categoria));
+    const deudaCats = catsWithUsed(cats.deudas || [], state.deudas.map(d => d.tipo));
+    const ingresoCats = catsWithUsed(cats.ingresos || [], state.ingresos.map(i => i.categoria));
     return [
         { label: 'Gastos', opts: gastoCats.map(c => ['gasto:' + c, c]) },
         { label: 'Deuda', opts: deudaCats.map(c => ['deuda:' + c, c]) },
@@ -73,17 +79,17 @@ function projectionOptions() {
 
 // Resolve a projection key to its matching entries. Payments use the same
 // shape as allPayments(); incomes are flagged so the card labels change.
-function projectionItems(key, payments) {
+export function projectionItems(key, payments, state) {
     const i = key.indexOf(':');
     const kind = key.slice(0, i), val = key.slice(i + 1);
     if (kind === 'ingreso' || key === 'all:ingresos') {
-        const items = getIngresos()
+        const items = state.ingresos
             .filter(x => key === 'all:ingresos' || x.categoria === val)
             .map(x => ({ id: x.id, desc: x.descripcion, amount: parseFloat(x.cantidad) || 0, source: x.categoria }));
         return { income: true, items };
     }
     const isGasto = p => p.sourceType === 'Gasto extra' || p.sourceType === 'Recurrente';
-    const cards = getTdcCategories();
+    const cards = tdcCardsOf(state);
     const match = {
         'all:pagos': () => true,
         'all:gastos': isGasto,
@@ -100,9 +106,22 @@ function projectionItems(key, payments) {
     return { income: false, items: payments.filter(match) };
 }
 
-function projectionCard(payments, executed, applied) {
-    const groups = projectionOptions();
-    const tdcCats = getTdcCategories();
+// Accent palettes: live Ejecución is mint; the previous-month view is violet.
+export const LIVE_THEME = { a: '#34d399', bg: '#1c3a2e', line: '#2a5544', on: '#06231a', bar: 'linear-gradient(90deg,#34d399,#22d3ee)' };
+
+/**
+ * "Proyectar categoría" card for any month. ctx: { state, payments, executed,
+ * applied, key, expanded, selected, theme, pickAll }. `pickAll` (previous-month
+ * view) lets executed rows be selected too, since nothing gets executed there.
+ * Returns { html, key } — key is cleared when it no longer exists.
+ */
+export function renderProjection(ctx) {
+    const { state, payments, executed, applied, expanded, selected, pickAll } = ctx;
+    const T = ctx.theme || LIVE_THEME;
+    let projection = ctx.key || '';
+    const projExpanded = expanded, selectedIds = selected;
+    const groups = projectionOptions(state);
+    const tdcCats = tdcCardsOf(state);
     const group = PROJ_GROUPS.find(g => g[0] === projection);
     const isCat = groups.some(g => g.opts.some(([v]) => v === projection));
     if (!group && !isCat) projection = '';
@@ -136,11 +155,11 @@ function projectionCard(payments, executed, applied) {
     let result = '';
     if (!projection) {
         result = `<div style="display:flex;align-items:center;gap:10px;margin-top:12px;padding:10px 12px;border:1px dashed #2a3237;border-radius:12px;font-size:11.5px;color:#7c8a92;font-weight:600;line-height:1.4">
-            <span style="flex:none;color:#34d399;display:flex">${icon('ejecucion', { size: 16, sw: 2 })}</span>
+            <span style="flex:none;color:${T.a};display:flex">${icon('ejecucion', { size: 16, sw: 2 })}</span>
             Elige un grupo o categoría para ver cuánto suma, cuánto falta y seleccionar sus pagos de un toque.
         </div>`;
     } else {
-        const { income, items } = projectionItems(projection, payments);
+        const { income, items } = projectionItems(projection, payments, state);
         const done = income ? applied : executed;
         const accent = group ? (group[3].startsWith('#') ? group[3] : '#fff') : catColor;
         const label = group ? group[2] : groups.flatMap(g => g.opts).find(([v]) => v === projection)[1];
@@ -154,18 +173,18 @@ function projectionCard(payments, executed, applied) {
         const rows = items.length
             ? shown.map(x => {
                 const d = done.includes(x.id);
-                const sel = !d && !income && selectedIds.includes(x.id);
+                const sel = (!d || pickAll) && !income && selectedIds.includes(x.id);
                 const color = income ? '#34d399' : x.color;
                 const tag = income ? 'Ingreso' : x.sourceType;
                 // Payments mirror the "Pagos a realizar" checkbox (tap toggles the
                 // selection); incomes get a round, non-interactive marker.
                 const r = income ? '50%' : '6px';
-                const mark = d
-                    ? `<span style="flex:none;width:18px;height:18px;border-radius:${r};background:#1c3a2e;color:#34d399;display:flex;align-items:center;justify-content:center">${icon('check', { size: 11, sw: 3.2 })}</span>`
-                    : sel ? `<span style="flex:none;width:18px;height:18px;border-radius:${r};background:#34d399;color:#06231a;display:flex;align-items:center;justify-content:center">${icon('check', { size: 11, sw: 3.2 })}</span>`
+                const mark = sel
+                    ? `<span style="flex:none;width:18px;height:18px;border-radius:${r};background:${T.a};color:${T.on};display:flex;align-items:center;justify-content:center">${icon('check', { size: 11, sw: 3.2 })}</span>`
+                    : d ? `<span style="flex:none;width:18px;height:18px;border-radius:${r};background:${T.bg};color:${T.a};display:flex;align-items:center;justify-content:center">${icon('check', { size: 11, sw: 3.2 })}</span>`
                     : `<span style="flex:none;width:18px;height:18px;border-radius:${r};border:1.5px solid #3a444a"></span>`;
-                const tap = !d && !income ? `data-action="tap-payment" data-id="${x.id}" ` : '';
-                return `<div ${tap}style="display:flex;align-items:center;gap:10px;padding:9px 2px;border-top:1px solid #21282c;${d ? 'opacity:.55' : ''}${tap ? 'cursor:pointer' : ''}">
+                const tap = (!d || pickAll) && !income ? `data-action="tap-payment" data-id="${esc(x.id)}" ` : '';
+                return `<div ${tap}style="display:flex;align-items:center;gap:10px;padding:9px 2px;border-top:1px solid #21282c;${d && !sel ? 'opacity:.55;' : ''}${tap ? 'cursor:pointer' : ''}">
                     ${mark}
                     <div style="flex:1;min-width:0">
                         <div style="font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;${d ? 'text-decoration:line-through;color:#7c8a92' : ''}">${esc(x.desc)}</div>
@@ -191,11 +210,14 @@ function projectionCard(payments, executed, applied) {
                     <span>Gastos con tarjeta <b class="num" style="color:#fbbf24">${fmt0(sum(cardGastos, x => x.amount))}</b></span>
                </div>`
             : '';
-        const unselected = income ? [] : pendItems.filter(x => !selectedIds.includes(x.id));
+        // Live: select the pending ones. Previous month: select every row of the filter.
+        const pool = pickAll ? items : pendItems;
+        const unselected = income ? [] : pool.filter(x => !selectedIds.includes(x.id));
+        const what = pickAll ? 'todos' : 'pendientes';
         const selectBtn = unselected.length
-            ? `<button data-action="select-projection" style="width:100%;margin-top:12px;display:flex;align-items:center;justify-content:center;gap:8px;background:#1c3a2e;border:1px solid #2a5544;color:#34d399;font-weight:700;font-size:13.5px;padding:11px;border-radius:12px;cursor:pointer">${icon('check', { size: 15, sw: 2.6 })}Seleccionar pendientes (${unselected.length})</button>`
-            : !income && pendItems.length
-                ? `<div style="margin-top:12px;display:flex;align-items:center;justify-content:center;gap:6px;font-size:12px;font-weight:700;color:#34d399">${icon('check', { size: 14, sw: 2.6 })}Pendientes seleccionados</div>`
+            ? `<button data-action="select-projection" style="width:100%;margin-top:12px;display:flex;align-items:center;justify-content:center;gap:8px;background:${T.bg};border:1px solid ${T.line};color:${T.a};font-weight:700;font-size:13.5px;padding:11px;border-radius:12px;cursor:pointer">${icon('check', { size: 15, sw: 2.6 })}Seleccionar ${what} (${unselected.length})</button>`
+            : !income && pool.length
+                ? `<div style="margin-top:12px;display:flex;align-items:center;justify-content:center;gap:6px;font-size:12px;font-weight:700;color:${T.a}">${icon('check', { size: 14, sw: 2.6 })}${pickAll ? 'Todos seleccionados' : 'Pendientes seleccionados'}</div>`
                 : '';
         result = `<div style="margin-top:14px;background:#12171a;border:1px solid #21282c;border-radius:16px;padding:14px">
                 <div style="display:flex;align-items:center;gap:7px;font-size:11.5px;font-weight:700;color:#9aa7ad;min-width:0">
@@ -203,10 +225,10 @@ function projectionCard(payments, executed, applied) {
                     <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(label)}</span>
                     <span style="margin-left:auto;flex:none;color:#7c8a92">${items.length} ${items.length === 1 ? 'movimiento' : 'movimientos'}</span>
                 </div>
-                <div class="num" style="font-size:34px;font-weight:700;letter-spacing:-1.2px;margin-top:4px;color:${income ? '#34d399' : '#fff'}">${fmt(total)}</div>
+                <div class="num" style="font-size:34px;font-weight:700;letter-spacing:-1.2px;margin-top:4px;color:${income ? T.a : '#fff'}">${fmt(total)}</div>
                 <div style="display:flex;align-items:center;gap:9px;margin-top:8px">
-                    <div style="flex:1" class="bar-track"><div style="width:${pct}%;height:100%;border-radius:99px;background:linear-gradient(90deg,#34d399,#22d3ee)"></div></div>
-                    <span class="num" style="flex:none;font-size:10.5px;font-weight:700;color:#34d399">${pct}% ${income ? 'aplicado' : 'ejecutado'}</span>
+                    <div style="flex:1" class="bar-track"><div style="width:${pct}%;height:100%;border-radius:99px;background:${T.bar}"></div></div>
+                    <span class="num" style="flex:none;font-size:10.5px;font-weight:700;color:${T.a}">${pct}% ${income ? 'aplicado' : 'ejecutado'}</span>
                 </div>
                 <div style="display:flex;gap:8px;margin-top:12px">
                     <div style="flex:1;min-width:0;background:#161a1d;border:1px solid #21282c;border-radius:11px;padding:8px 10px">
@@ -214,8 +236,8 @@ function projectionCard(payments, executed, applied) {
                         <div class="num" style="font-size:16px;font-weight:700;color:#fbbf24;margin-top:1px">${fmt0(pend)}</div>
                     </div>
                     <div style="flex:1;min-width:0;background:#161a1d;border:1px solid #21282c;border-radius:11px;padding:8px 10px">
-                        <div style="display:flex;align-items:center;gap:6px;font-size:10.5px;color:#7c8a92;font-weight:700"><span style="width:6px;height:6px;border-radius:50%;background:#34d399"></span>${income ? 'Aplicado' : 'Ejecutado'}</div>
-                        <div class="num" style="font-size:16px;font-weight:700;color:#34d399;margin-top:1px">${fmt0(total - pend)}</div>
+                        <div style="display:flex;align-items:center;gap:6px;font-size:10.5px;color:#7c8a92;font-weight:700"><span style="width:6px;height:6px;border-radius:50%;background:${T.a}"></span>${income ? 'Aplicado' : 'Ejecutado'}</div>
+                        <div class="num" style="font-size:16px;font-weight:700;color:${T.a};margin-top:1px">${fmt0(total - pend)}</div>
                     </div>
                 </div>
                 ${split}
@@ -224,7 +246,14 @@ function projectionCard(payments, executed, applied) {
             <div style="margin-top:10px">${rows}${more}</div>`;
     }
 
-    return `<div class="card" data-tour="ej-proj" style="border-radius:20px">${head}${chipRow}${picker}${result}</div>`;
+    return { key: projection, html: `<div class="card" data-tour="ej-proj" style="border-radius:20px;${ctx.cardStyle || ''}">${head}${chipRow}${picker}${result}</div>` };
+}
+
+// Live card: module state + today's data.
+function projectionCard(payments, executed, applied) {
+    const r = renderProjection({ state: getState(), payments, executed, applied, key: projection, expanded: projExpanded, selected: selectedIds });
+    projection = r.key;
+    return r.html;
 }
 
 // Entry row to the read-only "previous month" sub-view (archive violet accent).
@@ -374,7 +403,7 @@ export function initEjecucion() {
             }
             case 'select-projection': {
                 const executed = getExecutedPayments();
-                const { items } = projectionItems(projection, allPayments());
+                const { items } = projectionItems(projection, allPayments(), getState());
                 items.forEach(p => { if (!executed.includes(p.id) && !selectedIds.includes(p.id)) selectedIds.push(p.id); });
                 renderEjecucion();
                 break;

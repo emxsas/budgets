@@ -120,7 +120,7 @@ const STEPS = [
     },
     {
         ch: 'ejec', tab: 'ejecucion', target: '[data-tour="ej-historial"]', title: 'Meses anteriores',
-        body: 'Carga el respaldo JSON de un mes pasado y consulta cómo quedó su Ejecución. Es solo lectura: no se guarda nada y se descarta al salir.',
+        body: 'Carga el respaldo JSON de un mes pasado y consulta su Ejecución. Puedes filtrar igual que aquí y tocar cargos para sumarlos. Es solo lectura y se descarta al salir.',
         visual: box(`<div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
             <span style="display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:700;color:#c4b5fd;background:#1e1a2e;border:1px solid #3a3354;padding:3px 9px;border-radius:99px">${icon('lock', { size: 11, sw: 2.2 })}OCT 2026 · Mes anterior</span>
             <span class="num" style="font-size:15px;font-weight:700;color:#fbbf24">$12,700</span>
