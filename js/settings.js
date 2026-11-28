@@ -8,7 +8,7 @@ import {
     countCategoryUse, moveAndDeleteCategory,
     getTdcCategories, setTdcCategory, countTdcGastos
 } from './storage.js';
-import { esc, icon, emitDataChanged } from './ui.js';
+import { esc, icon, emitDataChanged, localDate } from './ui.js';
 
 const GROUPS = [
     { kind: 'ingresos', title: 'Ingresos', color: '#34d399', get: getIngresoCategories, add: addIngresoCategory, del: deleteIngresoCategory },
@@ -130,12 +130,13 @@ function addFrom(kind) {
 }
 
 function handleExport() {
-    const jsonString = JSON.stringify(getState(), null, 2);
+    // exportedAt lets "Ver meses anteriores" date the backup (ignored on import).
+    const jsonString = JSON.stringify({ ...getState(), exportedAt: new Date().toISOString() }, null, 2);
     const blob = new Blob([jsonString], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `presupuesto-data-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `presupuesto-data-${localDate()}.json`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);

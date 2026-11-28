@@ -6,7 +6,7 @@
 // The "seen" flag lives in its own localStorage key, outside budgetAppData.
 import { getState } from './storage.js';
 import { openAdd, closeSheet } from './sheet.js';
-import { icon, tdcPill } from './ui.js';
+import { icon, tdcPill, localDate } from './ui.js';
 
 const FLAG_KEY = 'budgetAppTour';
 const FLAG_VERSION = 1;
@@ -119,6 +119,14 @@ const STEPS = [
         visual: box(row('Deudas', '$3,900', '#f97316') + row('Gastos con tarjeta', '$1,800', '#fbbf24'))
     },
     {
+        ch: 'ejec', tab: 'ejecucion', target: '[data-tour="ej-historial"]', title: 'Meses anteriores',
+        body: 'Carga el respaldo JSON de un mes pasado y consulta cómo quedó su Ejecución. Es solo lectura: no se guarda nada y se descarta al salir.',
+        visual: box(`<div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+            <span style="display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:700;color:#c4b5fd;background:#1e1a2e;border:1px solid #3a3354;padding:3px 9px;border-radius:99px">${icon('lock', { size: 11, sw: 2.2 })}OCT 2026 · Mes anterior</span>
+            <span class="num" style="font-size:15px;font-weight:700;color:#fbbf24">$12,700</span>
+        </div>`)
+    },
+    {
         ch: 'resumen', tab: 'resumen', target: '[data-tour="res-disp"]', title: 'Disponible este mes',
         body: 'Es lo que te queda después de todo lo comprometido.',
         visual: box(formula('Ingresos − (Fijos + Extra + Pagos de deuda + Presupuestos)'))
@@ -147,12 +155,13 @@ const STEPS = [
             <div style="flex:1"><div style="color:#f87171;font-weight:700;margin-bottom:2px">Se borra</div><div style="color:#c3cdd2">Gastos e ingresos extra<br>Avance de Ejecución<br>Presupuestos mensuales</div></div>
             <div style="flex:1"><div style="color:#34d399;font-weight:700;margin-bottom:2px">Se queda</div><div style="color:#c3cdd2">Gastos fijos<br>Ingresos fijos<br>Deudas</div></div>
         </div>
-        <div style="font-size:11px;color:#fbbf24;font-weight:600;margin-top:9px;line-height:1.4">Las deudas automáticas ya bajaron con cada pago; las manuales actualízalas tú.</div>`)
+        <div style="font-size:11px;color:#fbbf24;font-weight:600;margin-top:9px;line-height:1.4">Las deudas automáticas ya bajaron con cada pago; las manuales actualízalas tú.</div>
+        <div style="font-size:11px;color:#c4b5fd;font-weight:600;margin-top:6px;line-height:1.4">Tip: exporta tu respaldo <b>antes</b> de Reset mes para poder ver este mes en Ejecución → Ver meses anteriores.</div>`)
     },
     {
         ch: 'cierre', tab: 'ajustes', target: '[data-tour="aj-datos"]', title: 'Respalda tus datos',
         body: 'Todo vive solo en este navegador: exporta un respaldo seguido y usa <b>Importar</b> para pasarlo a otro celular o compu. <b>Restablecer</b>, hasta abajo, borra todo.',
-        visual: box(`<div class="num" style="font-size:12px;font-weight:600;color:#22d3ee">presupuesto-data-${new Date().toISOString().slice(0, 10)}.json</div>`)
+        visual: box(`<div class="num" style="font-size:12px;font-weight:600;color:#22d3ee">presupuesto-data-${localDate()}.json</div>`)
     },
     {
         center: true, final: true, tab: 'ajustes', title: '¡Listo!',

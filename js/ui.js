@@ -19,6 +19,12 @@ export function esc(s) {
     ));
 }
 
+// Local YYYY-MM-DD (toISOString would give the UTC day, e.g. tomorrow at 7 pm in México).
+export function localDate(d = new Date()) {
+    const p = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
 const MONTHS = ['ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO', 'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE'];
 export function monthLabel(d = new Date()) {
     return `${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
@@ -46,6 +52,10 @@ const PATHS = {
     recurrente: '<path d="M17 2l4 4-4 4M21 6H7a4 4 0 0 0-4 4v1M7 22l-4-4 4-4M3 18h14a4 4 0 0 0 4-4v-1"/>',
     extra: '<path d="M12 5v14M19 12l-7 7-7-7"/>',
     deudaPick: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 10h18"/>',
+    history: '<path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 3.5v5h5"/><path d="M12 7.5V12l3 2"/>',
+    upload: '<path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>',
+    close: '<path d="M6 6l12 12M18 6 6 18"/>',
+    lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/>',
     card: '<rect x="2.5" y="5.5" width="19" height="13" rx="2.5"/><path d="M2.5 10h19M6.5 15h3"/>'
 };
 

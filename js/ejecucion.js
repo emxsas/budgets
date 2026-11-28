@@ -2,12 +2,13 @@
 // to the existing storage.js primitives (applied incomes + executed payments +
 // bulk execute); only the presentation is reworked to the new design.
 import {
-    getIngresos, getGastos, getGastosRecurrentes, getDeudas, getPresupuestos,
+    getIngresos, getGastos, getGastosRecurrentes, getDeudas,
     getIngresoCategories, getGastoCategories, getDeudaCategories, getTdcCategories, pagoDelMes, getState,
     getExecutedPayments, addExecutedPayments, removeExecutedPayment,
     getAppliedIncomes, addAppliedIncome, removeAppliedIncome
 } from './storage.js';
 import { fmt, fmt0, sum, esc, icon, tdcPill } from './ui.js';
+import { historialOpen, renderHistorial, initHistorial, openHistorial } from './historial.js';
 
 let selectedIds = [];
 // Current "Proyectar categoría" choice (transient, like the selection).
@@ -15,23 +16,25 @@ let projection = '';
 let projExpanded = false;
 const PROJ_LIMIT = 6;
 
-function allPayments() {
+// Payments of a month built from a whole state object (live state or a loaded
+// backup — see historial.js). Pure: reads only the given state.
+export function buildPayments(state) {
+    const { deudaAbonos, executedPayments } = state;
     return [
-        ...getGastos().map(g => ({ id: g.id, desc: g.descripcion, amount: parseFloat(g.cantidad) || 0, source: g.categoria, sourceType: 'Gasto extra', color: '#f43f5e', tdc: g.tdc })),
-        ...getGastosRecurrentes().map(g => ({ id: g.id, desc: g.descripcion, amount: parseFloat(g.cantidad) || 0, source: g.categoria, sourceType: 'Recurrente', color: '#22d3ee', tdc: g.tdc })),
+        ...state.gastos.map(g => ({ id: g.id, desc: g.descripcion, amount: parseFloat(g.cantidad) || 0, source: g.categoria, sourceType: 'Gasto extra', color: '#f43f5e', tdc: g.tdc })),
+        ...state.gastosRecurrentes.map(g => ({ id: g.id, desc: g.descripcion, amount: parseFloat(g.cantidad) || 0, source: g.categoria, sourceType: 'Recurrente', color: '#22d3ee', tdc: g.tdc })),
         // Auto debts pay min(pago, restante); once paid off they drop out (unless executed this month).
-        ...(() => {
-            const { deudaAbonos, executedPayments } = getState();
-            return getDeudas()
-                .map(d => ({ id: d.id, desc: d.descripcion, amount: pagoDelMes(d, deudaAbonos), source: d.tipo, sourceType: 'Deuda', color: '#f97316', auto: d.modo === 'auto' }))
-                .filter(p => !p.auto || p.amount > 0 || executedPayments.includes(p.id));
-        })(),
+        ...state.deudas
+            .map(d => ({ id: d.id, desc: d.descripcion, amount: pagoDelMes(d, deudaAbonos), source: d.tipo, sourceType: 'Deuda', color: '#f97316', auto: d.modo === 'auto' }))
+            .filter(p => !p.auto || p.amount > 0 || executedPayments.includes(p.id)),
         // Presupuestos count what has actually been spent (sum of line-items); shown only when > 0.
-        ...getPresupuestos()
+        ...state.presupuestos
             .map(p => ({ id: p.id, desc: p.nombre, amount: sum(p.items || [], it => it.cantidad), source: 'Presupuesto', sourceType: 'Presupuesto', color: '#a78bfa' }))
             .filter(p => p.amount > 0)
     ];
 }
+
+const allPayments = () => buildPayments(getState());
 
 // Union of the configured categories and any still used by an entry (an item
 // may keep a category that was later deleted in Ajustes).
@@ -224,9 +227,23 @@ function projectionCard(payments, executed, applied) {
     return `<div class="card" data-tour="ej-proj" style="border-radius:20px">${head}${chipRow}${picker}${result}</div>`;
 }
 
+// Entry row to the read-only "previous month" sub-view (archive violet accent).
+function historialEntry() {
+    return `<button data-action="historial" data-tour="ej-historial" style="display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:13px 14px;border:1px dashed #3a3354;border-radius:14px;background:#14131c;color:#fff;cursor:pointer">
+        <span style="flex:none;width:36px;height:36px;border-radius:11px;display:flex;align-items:center;justify-content:center;background:#1e1a2e;color:#a78bfa">${icon('history', { size: 18, sw: 2 })}</span>
+        <span style="flex:1;min-width:0">
+            <span style="display:block;font-size:13.5px;font-weight:700">Ver meses anteriores</span>
+            <span style="display:block;font-size:11px;font-weight:600;color:#7c8a92;margin-top:1px">Abre un respaldo JSON · solo lectura</span>
+        </span>
+        <span style="flex:none;color:#7c8a92;display:flex">${icon('next', { size: 18, sw: 2 })}</span>
+    </button>`;
+}
+
 export function renderEjecucion() {
     const el = document.getElementById('ejecucion-section');
     if (!el) return;
+    // Read-only previous-month sub-view (memory only) replaces the live view.
+    if (historialOpen()) { renderHistorial(el); return; }
 
     const ingresos = getIngresos();
     const applied = getAppliedIncomes();
@@ -302,6 +319,7 @@ export function renderEjecucion() {
             ${bulk}
             <div style="display:flex;flex-direction:column;gap:8px">${paymentRows}</div>
         </div>
+        ${historialEntry()}
     </div>`;
     const chips = document.getElementById('ej-proj-chips');
     if (chips) chips.scrollLeft = chipScroll;
@@ -309,6 +327,8 @@ export function renderEjecucion() {
 
 export function initEjecucion() {
     const el = document.getElementById('ejecucion-section');
+    // Registered first: while the history sub-view is open it swallows the events.
+    initHistorial(el, renderEjecucion);
     el.addEventListener('change', (e) => {
         if (e.target.id !== 'ej-projection') return;
         projection = e.target.value;
@@ -335,6 +355,12 @@ export function initEjecucion() {
         if (!btn) return;
         const id = parseInt(btn.dataset.id, 10);
         switch (btn.dataset.action) {
+            case 'historial': {
+                openHistorial();
+                renderEjecucion();
+                window.scrollTo(0, 0);
+                break;
+            }
             case 'toggle-income': {
                 if (getAppliedIncomes().includes(id)) removeAppliedIncome(id);
                 else addAppliedIncome(id);

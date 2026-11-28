@@ -5,6 +5,7 @@ import { renderMovimientos, initMovimientos } from './movimientos.js';
 import { renderPresupuestos, initPresupuestos, resetPresupuestoView } from './presupuestos.js';
 import { renderDeuda, initDeuda } from './deuda.js';
 import { renderEjecucion, initEjecucion, resetEjecucionSelection } from './ejecucion.js';
+import { resetHistorial } from './historial.js';
 import { renderAjustes, initAjustes } from './settings.js';
 import { initSheet, openPicker } from './sheet.js';
 import { initTour, maybeAutoStartTour } from './tour.js';
@@ -32,6 +33,8 @@ function setTab(tab) {
     });
     document.getElementById('screen-title').textContent = TABS[tab].title;
 
+    // The loaded previous month lives in memory only: any tab change drops it.
+    resetHistorial();
     if (tab === 'ejecucion') resetEjecucionSelection();
     if (tab === 'presupuestos') resetPresupuestoView();
     TABS[tab].render();
