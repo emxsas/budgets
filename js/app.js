@@ -9,6 +9,7 @@ import { resetHistorial } from './historial.js';
 import { renderAjustes, initAjustes } from './settings.js';
 import { initSheet, openPicker } from './sheet.js';
 import { initTour, maybeAutoStartTour } from './tour.js';
+import { initUpdateCheck } from './update.js';
 
 const TABS = {
     resumen: { title: 'Resumen', render: renderResumen },
@@ -68,4 +69,5 @@ document.addEventListener('DOMContentLoaded', () => {
 
     setTab('resumen');
     maybeAutoStartTour();
+    initUpdateCheck();
 });

@@ -4,10 +4,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Control de Presupuesto</title>
+    <!-- __V__ is stamped with the commit by the deploy workflow (cache busting). -->
+    <meta name="app-version" content="__V__">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="css/styles.css">
+    <link rel="stylesheet" href="css/styles.css?v=__V__">
 </head>
 <body>
     <div class="app">
@@ -86,6 +88,7 @@
         <!-- add / edit sheet mounts here -->
         <div id="sheet-root"></div>
     </div>
-    <script src="js/app.js" type="module"></script>
+    <!-- importmap -->
+    <script src="js/app.js?v=__V__" type="module"></script>
 </body>
 </html>
